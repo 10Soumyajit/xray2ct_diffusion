@@ -1,0 +1,2 @@
+split,n_cases,mean_l1,mean_mae,mean_psnr,mean_ssim,mean_dice_lung_proxy,mean_dice_liver_proxy,mean_dice_bone_proxy,checkpoint
+test,1,0.26206464,0.26206464,9.32697099,0.29777750,0.31498820,0.11553597,0.75057095,artifacts\baseline_unet_best.pt

@@ -1,0 +1,8 @@
+[project]
+name = "xray2ct-dataset-tools"
+version = "0.1.0"
+description = "Dataset preparation utilities for chest CT to biplanar X-ray reconstruction"
+requires-python = ">=3.9"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

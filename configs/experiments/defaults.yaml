@@ -1,0 +1,78 @@
+models:
+  baseline:
+    train:
+      manifest: data/index/manifest.csv
+      batch-size: 1
+      epochs: 1
+      lr: 0.001
+      base-channels: 16
+      patch-size: 64
+      limit: null
+      val-limit: null
+      seed: 42
+      num-workers: 0
+    eval:
+      manifest: data/index/manifest.csv
+      checkpoint: artifacts/baseline_unet_best.pt
+      split: test
+      batch-size: 1
+      patch-size: 64
+      num-workers: 0
+
+  uncertainty:
+    train:
+      manifest: data/index/manifest.csv
+      batch-size: 1
+      epochs: 1
+      lr: 0.0003
+      base-channels: 16
+      model-variant: v2
+      patch-size: 64
+      limit: null
+      val-limit: null
+      seed: 42
+      num-workers: 0
+      logvar-min: -6.0
+      logvar-max: 0.5
+      warmup-epochs: 5
+      nll-weight-warmup: 0.0
+      l1-weight-warmup: 1.0
+      sigma-reg-weight-warmup: 0.0
+      nll-weight: 0.2
+      l1-weight: 0.5
+      sigma-reg-weight: 0.05
+      best-metric: mae
+    eval:
+      manifest: data/index/manifest.csv
+      checkpoint: artifacts/uncertainty_unet_best.pt
+      split: test
+      batch-size: 1
+      patch-size: 64
+      num-workers: 0
+      logvar-min: -6.0
+      logvar-max: 2.0
+
+  diffusion:
+    train:
+      manifest: data/index/manifest.csv
+      batch-size: 1
+      epochs: 1
+      lr: 0.0001
+      base-channels: 16
+      patch-size: 64
+      limit: null
+      val-limit: null
+      seed: 42
+      num-workers: 0
+      timesteps: 200
+      beta-start: 0.0001
+      beta-end: 0.02
+      val-sample-steps: 20
+    eval:
+      manifest: data/index/manifest.csv
+      checkpoint: artifacts/diffusion_unet_best.pt
+      split: test
+      batch-size: 1
+      patch-size: 64
+      num-workers: 0
+      sample-steps: 30

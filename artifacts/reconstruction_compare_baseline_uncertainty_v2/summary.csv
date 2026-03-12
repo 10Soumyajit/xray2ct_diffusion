@@ -1,0 +1,6 @@
+case_id,baseline_mae,uncertainty_v2_mae,baseline_psnr,uncertainty_v2_psnr,delta_mae_u_minus_b,delta_psnr_u_minus_b,panel_path
+LIDC-IDRI-0007,0.26206458,0.25639886,9.32697099,9.48168887,-0.00566572,0.15471788,artifacts/reconstruction_compare_baseline_uncertainty_v2/LIDC-IDRI-0007_baseline_vs_uncertainty_v2.png
+LIDC-IDRI-0026,0.14622924,0.16049170,11.71554602,12.02568151,0.01426247,0.31013549,artifacts/reconstruction_compare_baseline_uncertainty_v2/LIDC-IDRI-0026_baseline_vs_uncertainty_v2.png
+LIDC-IDRI-0028,0.21795660,0.23178005,9.56121801,9.52547875,0.01382345,-0.03573926,artifacts/reconstruction_compare_baseline_uncertainty_v2/LIDC-IDRI-0028_baseline_vs_uncertainty_v2.png
+LIDC-IDRI-0031,0.13099778,0.13476270,13.32808968,13.93671396,0.00376493,0.60862428,artifacts/reconstruction_compare_baseline_uncertainty_v2/LIDC-IDRI-0031_baseline_vs_uncertainty_v2.png
+LIDC-IDRI-0033,0.23821744,0.21938393,9.02773620,10.02171324,-0.01883352,0.99397703,artifacts/reconstruction_compare_baseline_uncertainty_v2/LIDC-IDRI-0033_baseline_vs_uncertainty_v2.png

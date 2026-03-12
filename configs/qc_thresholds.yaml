@@ -1,0 +1,8 @@
+spacing_tolerance_mm: 0.05
+min_slices: 64
+max_nan_fraction: 0.0
+min_hu_p01: -1024
+max_hu_p99: 1200
+min_foreground_fraction: 0.02
+max_foreground_fraction: 0.95
+require_distinct_views: true

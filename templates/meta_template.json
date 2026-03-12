@@ -1,0 +1,10 @@
+{
+  "case_id": "CASE_0001",
+  "source_dataset": "lidc",
+  "original_spacing_mm": [0.7, 0.7, 1.0],
+  "target_spacing_mm": [1.5, 1.5, 1.5],
+  "hu_clip": [-1000, 400],
+  "normalization": "minmax_0_1",
+  "orientation": "RAS",
+  "preprocess_version": "v1"
+}

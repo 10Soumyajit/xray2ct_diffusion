@@ -1,0 +1,2 @@
+case_id,split,nll,l1,mae,psnr,ssim,dice_lung_proxy,dice_liver_proxy,dice_bone_proxy,mean_sigma,p95_sigma,cov_1sigma,cov_2sigma
+LIDC-IDRI-0007,test,-0.59086478,0.29446930,0.29446930,9.60717908,0.24125408,0.28999275,0.17386138,0.75459301,0.29934204,0.36157033,0.55899811,0.93202972

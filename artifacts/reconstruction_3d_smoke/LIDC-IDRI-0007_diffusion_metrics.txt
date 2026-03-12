@@ -1,0 +1,12 @@
+case_id=LIDC-IDRI-0007
+split=test
+model=diffusion
+checkpoint=artifacts/diffusion_unet_best.pt
+patch_size=64
+threshold=0.45
+voxel_stride=2
+mae=0.40383890
+psnr=6.40045500
+png=D:\xray2ct_diffusion\artifacts\reconstruction_3d_smoke\LIDC-IDRI-0007_diffusion_3dview.png
+recon_npy=D:\xray2ct_diffusion\artifacts\reconstruction_3d_smoke\LIDC-IDRI-0007_diffusion_recon.npy
+gt_npy=D:\xray2ct_diffusion\artifacts\reconstruction_3d_smoke\LIDC-IDRI-0007_diffusion_gt.npy

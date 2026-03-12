@@ -1,0 +1,2 @@
+patient_id,study_uid,series_uid,reason
+LIDC-IDRI-0001,1.2.3,7.8.9,localizer_scout_excluded

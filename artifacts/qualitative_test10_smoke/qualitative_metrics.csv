@@ -1,0 +1,3 @@
+case_id,split,baseline_mae,baseline_psnr,uncertainty_mae,uncertainty_psnr,diffusion_mae,diffusion_psnr,figure_path
+LIDC-IDRI-0007,test,0.26206607,9.32696656,0.29446787,9.60719149,0.40370911,6.40013407,artifacts/qualitative_test10_smoke/01_LIDC-IDRI-0007.png
+LIDC-IDRI-0026,test,0.14622854,11.71558253,0.17860809,12.76198217,0.34053773,7.77939400,artifacts/qualitative_test10_smoke/02_LIDC-IDRI-0026.png

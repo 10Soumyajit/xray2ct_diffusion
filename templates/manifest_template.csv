@@ -1,0 +1,2 @@
+case_id,ct_path,drr_pa_path,drr_lat_path,geometry_path,dataset,split,qc_pass
+CASE_0001,data/processed/ct_1p5mm/CASE_0001/ct.npy,data/processed/drr_pa_lat_256/CASE_0001/drr_pa.npy,data/processed/drr_pa_lat_256/CASE_0001/drr_lat.npy,data/processed/drr_pa_lat_256/CASE_0001/geometry.json,lidc,train,1

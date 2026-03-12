@@ -1,0 +1,2 @@
+split,n_cases,mean_l1,mean_mae,mean_psnr,mean_ssim,mean_dice_lung_proxy,mean_dice_liver_proxy,mean_dice_bone_proxy,checkpoint,sample_steps
+test,105,0.36651635,0.36651635,7.02321605,0.02478707,0.23038758,0.20468029,0.38594867,artifacts/diffusion_unet_best.pt,30

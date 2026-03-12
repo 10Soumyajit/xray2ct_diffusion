@@ -1,0 +1,33 @@
+models:
+  baseline:
+    train:
+      epochs: 30
+      limit: null
+      val-limit: null
+      num-workers: 2
+    eval:
+      limit: null
+      num-workers: 2
+
+  uncertainty:
+    train:
+      epochs: 30
+      limit: null
+      val-limit: null
+      num-workers: 2
+    eval:
+      limit: null
+      num-workers: 2
+
+  diffusion:
+    train:
+      epochs: 30
+      limit: null
+      val-limit: null
+      num-workers: 0
+      timesteps: 200
+      val-sample-steps: 20
+    eval:
+      limit: null
+      num-workers: 0
+      sample-steps: 30

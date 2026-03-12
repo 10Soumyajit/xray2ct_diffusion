@@ -1,0 +1,16 @@
+anatomy: chest
+hu_clip: [-1000, 400]
+voxel_spacing_mm: [1.5, 1.5, 1.5]
+volume_size: [128, 128, 128]
+views: ["PA", "LAT"]
+split_ratio: [0.7, 0.15, 0.15]
+normalize: minmax_0_1
+drr_resolution: [256, 256]
+paths:
+  raw_ct_dir: data/raw/lidc_dicoms
+  interim_nifti_dir: data/interim/nifti
+  processed_ct_dir: data/processed/ct_1p5mm
+  processed_drr_dir: data/processed/drr_pa_lat_256
+  splits_dir: data/splits
+  index_dir: data/index
+  qc_dir: data/qc

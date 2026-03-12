@@ -1,0 +1,12 @@
+case_id=LIDC-IDRI-0026
+split=test
+model=uncertainty
+checkpoint=artifacts/uncertainty_unet_best.pt
+patch_size=64
+threshold=0.45
+voxel_stride=2
+mae=0.17861015
+psnr=12.76194031
+png=D:\xray2ct_diffusion\artifacts\reconstruction_3d_final\case_1\LIDC-IDRI-0026_uncertainty_3dview.png
+recon_npy=D:\xray2ct_diffusion\artifacts\reconstruction_3d_final\case_1\LIDC-IDRI-0026_uncertainty_recon.npy
+gt_npy=D:\xray2ct_diffusion\artifacts\reconstruction_3d_final\case_1\LIDC-IDRI-0026_uncertainty_gt.npy
