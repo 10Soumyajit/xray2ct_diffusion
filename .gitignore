@@ -9,6 +9,7 @@ __pycache__/
 /data/interim/
 /data/processed/
 /data/qc/previews/
+/data/real_paired/raw/dicom/
 *.zip
 *.tar
 

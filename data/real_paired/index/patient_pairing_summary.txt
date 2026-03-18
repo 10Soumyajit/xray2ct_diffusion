@@ -1,0 +1,6 @@
+﻿patients_total=290
+patients_ready_for_pairing=0
+patients_missing_ct=290
+patients_missing_xray=0
+patients_with_dx=237
+patients_with_cr=53

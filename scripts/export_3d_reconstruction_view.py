@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 from pathlib import Path
 import sys
 
@@ -42,18 +43,52 @@ def to_abs(rel_path: str) -> Path:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Export 3D view of reconstructed CT volume")
     parser.add_argument("--manifest", default="data/index/manifest.csv")
-    parser.add_argument("--split", default="test", choices=["train", "val", "test"])
+    parser.add_argument("--split", default="test", choices=["train", "val", "test", "ext"])
     parser.add_argument("--case-id", default=None, help="Case ID to visualize (default: first case in split)")
     parser.add_argument("--case-index", type=int, default=0, help="Index within split if case-id is not provided")
-    parser.add_argument("--model", default="diffusion", choices=["baseline", "uncertainty", "diffusion"])
+    parser.add_argument("--model", default="diffusion", choices=["baseline", "uncertainty", "diffusion", "blend"])
     parser.add_argument("--checkpoint", default=None, help="Override checkpoint path")
+    parser.add_argument("--baseline-checkpoint", default="artifacts/baseline_unet_best.pt")
+    parser.add_argument("--uncertainty-checkpoint", default="artifacts/uncertainty_unet_v2_real_best.pt")
+    parser.add_argument("--blend-alpha", type=float, default=0.8, help="Blend ratio: pred=(1-alpha)*baseline + alpha*uncertainty")
     parser.add_argument("--patch-size", type=int, default=64)
     parser.add_argument("--diffusion-sample-steps", type=int, default=30)
     parser.add_argument("--threshold", type=float, default=0.45, help="Voxel threshold for 3D occupancy view")
     parser.add_argument("--voxel-stride", type=int, default=2, help="Downsample stride for 3D voxel rendering")
     parser.add_argument("--cpu", action="store_true")
     parser.add_argument("--out-dir", default="artifacts/reconstruction_3d")
+    parser.add_argument("--output-tag", default=None, help="Optional filename tag override (default: model name)")
+    parser.add_argument("--refine-uncertainty", action="store_true", help="Enable uncertainty-guided post-refinement")
+    parser.add_argument("--refine-strength", type=float, default=0.45)
+    parser.add_argument("--refine-sigma-scale", type=float, default=0.12)
     return parser.parse_args()
+
+
+def _load_geometry_tensor(row: dict[str, str], device):
+    import torch
+
+    geom_path = to_abs((row.get("geometry_path") or "").strip())
+    angles = [0.0, 1.57079632679]
+    if geom_path.exists():
+        try:
+            meta = json.loads(geom_path.read_text(encoding="utf-8"))
+            values = meta.get("angles_rad", angles)
+            if isinstance(values, list) and len(values) >= 2:
+                angles = [float(values[0]), float(values[1])]
+        except Exception:
+            pass
+    return torch.tensor([angles], dtype=torch.float32, device=device)
+
+
+def _uncertainty_guided_refine(mean, sigma, strength: float, sigma_scale: float):
+    import torch
+
+    if strength <= 0.0:
+        return mean
+    smooth = torch.nn.functional.avg_pool3d(mean, kernel_size=3, stride=1, padding=1)
+    gate = torch.sigmoid((sigma - sigma_scale) / max(1e-6, sigma_scale))
+    refined = (1.0 - strength * gate) * mean + (strength * gate) * smooth
+    return refined.clamp(0.0, 1.0)
 
 
 def _default_checkpoint(model: str) -> str:
@@ -98,32 +133,78 @@ def main() -> None:
     ct_t = torch.from_numpy(ct[None, None, ...]).to(device)
     drr_t = torch.from_numpy(drr).to(device)
     shape_dhw = (ct.shape[0], ct.shape[1], ct.shape[2])
-
-    checkpoint = args.checkpoint or _default_checkpoint(args.model)
-    try:
-        ckpt = torch.load(ROOT / checkpoint, map_location=device, weights_only=True)
-    except TypeError:
-        ckpt = torch.load(ROOT / checkpoint, map_location=device)
-    except Exception:
-        ckpt = torch.load(ROOT / checkpoint, map_location=device)
+    geometry_t = _load_geometry_tensor(row, device)
 
     with torch.no_grad():
         if args.model == "baseline":
+            checkpoint = args.checkpoint or _default_checkpoint(args.model)
+            try:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device, weights_only=True)
+            except TypeError:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device)
+            except Exception:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device)
+
             model = BaselineXrayToCTNet(in_channels=2, base_channels=16).to(device)
             model.load_state_dict(ckpt["model_state"] if isinstance(ckpt, dict) and "model_state" in ckpt else ckpt)
             model.eval()
             pred = model(drr_t, shape_dhw)
 
         elif args.model == "uncertainty":
+            checkpoint = args.checkpoint or _default_checkpoint(args.model)
+            try:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device, weights_only=True)
+            except TypeError:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device)
+            except Exception:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device)
+
             ckpt_args = ckpt.get("args", {}) if isinstance(ckpt, dict) else {}
             variant = ckpt_args.get("model_variant", "v1")
             base_channels = int(ckpt_args.get("base_channels", 16))
             model = build_uncertainty_model(model_variant=variant, in_channels=2, base_channels=base_channels).to(device)
             model.load_state_dict(ckpt["model_state"] if isinstance(ckpt, dict) and "model_state" in ckpt else ckpt)
             model.eval()
-            pred, _logvar = model(drr_t, shape_dhw)
+            pred, logvar = model(drr_t, shape_dhw, geometry=geometry_t)
+            if args.refine_uncertainty:
+                sigma = torch.exp(0.5 * logvar.clamp(min=-6.0, max=2.0))
+                pred = _uncertainty_guided_refine(pred, sigma, args.refine_strength, args.refine_sigma_scale)
+
+        elif args.model == "blend":
+            b_path = ROOT / args.baseline_checkpoint
+            u_path = ROOT / args.uncertainty_checkpoint
+            b_ckpt = torch.load(b_path, map_location=device)
+            u_ckpt = torch.load(u_path, map_location=device)
+
+            b_model = BaselineXrayToCTNet(in_channels=2, base_channels=16).to(device)
+            b_model.load_state_dict(b_ckpt["model_state"] if isinstance(b_ckpt, dict) and "model_state" in b_ckpt else b_ckpt)
+            b_model.eval()
+
+            u_args = u_ckpt.get("args", {}) if isinstance(u_ckpt, dict) else {}
+            u_variant = u_args.get("model_variant", "v2")
+            u_base_channels = int(u_args.get("base_channels", 16))
+            u_model = build_uncertainty_model(model_variant=u_variant, in_channels=2, base_channels=u_base_channels).to(device)
+            u_model.load_state_dict(u_ckpt["model_state"] if isinstance(u_ckpt, dict) and "model_state" in u_ckpt else u_ckpt)
+            u_model.eval()
+
+            pred_b = b_model(drr_t, shape_dhw)
+            pred_u, u_logvar = u_model(drr_t, shape_dhw, geometry=geometry_t)
+            if args.refine_uncertainty:
+                sigma_u = torch.exp(0.5 * u_logvar.clamp(min=-6.0, max=2.0))
+                pred_u = _uncertainty_guided_refine(pred_u, sigma_u, args.refine_strength, args.refine_sigma_scale)
+            alpha = float(min(1.0, max(0.0, args.blend_alpha)))
+            pred = (1.0 - alpha) * pred_b + alpha * pred_u
+            checkpoint = f"blend(b={args.baseline_checkpoint},u={args.uncertainty_checkpoint},alpha={alpha:.3f})"
 
         else:
+            checkpoint = args.checkpoint or _default_checkpoint(args.model)
+            try:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device, weights_only=True)
+            except TypeError:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device)
+            except Exception:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device)
+
             ckpt_args = ckpt.get("args", {}) if isinstance(ckpt, dict) else {}
             base_channels = int(ckpt_args.get("base_channels", 16))
             timesteps = int(ckpt_args.get("timesteps", 200))
@@ -199,7 +280,8 @@ def main() -> None:
     out_dir = ROOT / args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    base_name = f"{case_id}_{args.model}"
+    tag = (args.output_tag or args.model).strip()
+    base_name = f"{case_id}_{tag}"
     out_png = out_dir / f"{base_name}_3dview.png"
     out_npy = out_dir / f"{base_name}_recon.npy"
     out_gt_npy = out_dir / f"{base_name}_gt.npy"

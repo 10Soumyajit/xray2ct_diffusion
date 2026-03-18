@@ -4,15 +4,15 @@ import argparse
 import csv
 from pathlib import Path
 import sys
-import webbrowser
 
 import numpy as np
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, rotate
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.metrics.reconstruction import ssim_3d_global
 from src.models.baseline_unet3d import BaselineXrayToCTNet
 from src.models.diffusion_unet3d import ConditionalDiffusionXrayToCTNet, DiffusionSchedule, ddim_sample
 from src.models.uncertainty_unet3d import build_uncertainty_model
@@ -62,34 +62,121 @@ def pick_case(rows: list[dict[str, str]], case_id: str | None, case_index: int) 
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Launch interactive real-time 3D CT reconstruction viewer")
+    parser = argparse.ArgumentParser(description="Export non-HTML 3D review pack (GIFs + PNG + volumes)")
     parser.add_argument("--manifest", default="data/index/manifest.csv")
-    parser.add_argument("--split", default="test", choices=["train", "val", "test"])
+    parser.add_argument("--split", default="test", choices=["train", "val", "test", "ext"])
     parser.add_argument("--case-id", default=None)
     parser.add_argument("--case-index", type=int, default=0)
-    parser.add_argument("--model", default="diffusion", choices=["baseline", "uncertainty", "diffusion"])
+    parser.add_argument("--model", default="diffusion", choices=["baseline", "uncertainty", "diffusion", "blend"])
     parser.add_argument("--checkpoint", default=None)
+    parser.add_argument("--baseline-checkpoint", default="artifacts/baseline_unet_best.pt")
+    parser.add_argument("--uncertainty-checkpoint", default="artifacts/uncertainty_unet_v2_real_best.pt")
+    parser.add_argument("--blend-alpha", type=float, default=0.8, help="Blend ratio: pred=(1-alpha)*baseline + alpha*uncertainty")
     parser.add_argument("--patch-size", type=int, default=64)
     parser.add_argument("--diffusion-sample-steps", type=int, default=30)
-    parser.add_argument("--downsample", type=int, default=1, help="Base downsample factor for interactive rendering speed")
-    parser.add_argument("--max-voxels", type=int, default=180000, help="Auto-increase downsample to stay below this voxel budget")
     parser.add_argument("--smooth-sigma", type=float, default=0.8, help="Gaussian smoothing sigma before rendering")
-    parser.add_argument("--surface-quantile", type=float, default=0.72, help="Quantile used for surface iso-threshold")
-    parser.add_argument("--surface-count", type=int, default=20, help="Number of iso-surfaces for 3D rendering")
-    parser.add_argument("--lung-low", type=float, default=0.08, help="Lower bound for lung-window rendering")
-    parser.add_argument("--lung-high", type=float, default=0.38, help="Upper bound for lung-window rendering")
-    parser.add_argument("--threshold-min", type=float, default=0.25)
-    parser.add_argument("--threshold-max", type=float, default=0.70)
-    parser.add_argument("--threshold-steps", type=int, default=10)
+    parser.add_argument("--slice-step", type=int, default=2, help="Frame step for slice-scroll GIFs")
+    parser.add_argument("--turntable-frames", type=int, default=48, help="Number of frames for rotating MIP GIF")
+    parser.add_argument("--fps", type=int, default=10, help="FPS for generated GIFs")
     parser.add_argument("--cpu", action="store_true")
-    parser.add_argument("--out-html", default="artifacts/reconstruction_3d/interactive_view.html")
-    parser.add_argument("--open-browser", action="store_true", help="Open generated HTML in default browser")
+    parser.add_argument("--out-dir", default="artifacts/reconstruction_3d_review")
+    parser.add_argument("--output-prefix", default=None, help="Optional output prefix (default: case_model)")
     return parser.parse_args()
+
+
+def _psnr(a: np.ndarray, b: np.ndarray, max_value: float = 1.0) -> float:
+    mse = float(np.mean((a - b) ** 2))
+    mse = max(mse, 1e-12)
+    return float(20.0 * np.log10(max_value) - 10.0 * np.log10(mse))
+
+
+def _slice_from_axis(vol: np.ndarray, axis: int, idx: int) -> np.ndarray:
+    if axis == 0:
+        return vol[idx, :, :]
+    if axis == 1:
+        return vol[:, idx, :]
+    return vol[:, :, idx]
+
+
+def _save_slice_scroll_gif(gt: np.ndarray, pred: np.ndarray, err: np.ndarray, axis: int, step: int, fps: int, out_path: Path) -> None:
+    import matplotlib.pyplot as plt
+    from matplotlib import animation
+
+    axis_name = {0: "axial", 1: "coronal", 2: "sagittal"}[axis]
+    n = gt.shape[axis]
+    idxs = list(range(0, n, max(1, step)))
+    if not idxs:
+        idxs = [n // 2]
+
+    vmax_err = float(max(np.quantile(err, 0.99), 1e-6))
+    fig, axes = plt.subplots(1, 3, figsize=(11, 4))
+    for ax in axes:
+        ax.axis("off")
+
+    im_gt = axes[0].imshow(_slice_from_axis(gt, axis, idxs[0]), cmap="gray", vmin=0.0, vmax=1.0)
+    im_pr = axes[1].imshow(_slice_from_axis(pred, axis, idxs[0]), cmap="gray", vmin=0.0, vmax=1.0)
+    im_er = axes[2].imshow(_slice_from_axis(err, axis, idxs[0]), cmap="inferno", vmin=0.0, vmax=vmax_err)
+    axes[0].set_title("GT")
+    axes[1].set_title("Prediction")
+    axes[2].set_title("Abs Error")
+
+    def _update(frame_idx: int):
+        i = idxs[frame_idx]
+        im_gt.set_data(_slice_from_axis(gt, axis, i))
+        im_pr.set_data(_slice_from_axis(pred, axis, i))
+        im_er.set_data(_slice_from_axis(err, axis, i))
+        fig.suptitle(f"{axis_name} slice {i}/{n - 1}")
+        return im_gt, im_pr, im_er
+
+    ani = animation.FuncAnimation(fig, _update, frames=len(idxs), interval=max(20, int(1000 / max(1, fps))), blit=False)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    ani.save(str(out_path), writer=animation.PillowWriter(fps=max(1, fps)))
+    plt.close(fig)
+
+
+def _save_turntable_mip_gif(gt: np.ndarray, pred: np.ndarray, err: np.ndarray, n_frames: int, fps: int, out_path: Path) -> None:
+    import matplotlib.pyplot as plt
+    from matplotlib import animation
+
+    angles = np.linspace(0.0, 360.0, max(8, int(n_frames)), endpoint=False)
+    vmax_err = float(max(np.quantile(err, 0.99), 1e-6))
+
+    fig, axes = plt.subplots(1, 3, figsize=(11, 4))
+    for ax in axes:
+        ax.axis("off")
+
+    gt0 = np.max(gt, axis=0)
+    pr0 = np.max(pred, axis=0)
+    er0 = np.max(err, axis=0)
+
+    im_gt = axes[0].imshow(gt0, cmap="gray", vmin=0.0, vmax=1.0)
+    im_pr = axes[1].imshow(pr0, cmap="gray", vmin=0.0, vmax=1.0)
+    im_er = axes[2].imshow(er0, cmap="inferno", vmin=0.0, vmax=vmax_err)
+    axes[0].set_title("GT MIP")
+    axes[1].set_title("Prediction MIP")
+    axes[2].set_title("Error MIP")
+
+    def _update(frame_idx: int):
+        angle = float(angles[frame_idx])
+        gt_rot = rotate(gt, angle=angle, axes=(1, 2), reshape=False, order=1, mode="nearest")
+        pr_rot = rotate(pred, angle=angle, axes=(1, 2), reshape=False, order=1, mode="nearest")
+        er_rot = np.abs(pr_rot - gt_rot)
+
+        im_gt.set_data(np.max(gt_rot, axis=0))
+        im_pr.set_data(np.max(pr_rot, axis=0))
+        im_er.set_data(np.max(er_rot, axis=0))
+        fig.suptitle(f"Rotating MIP view | angle={angle:.1f} deg")
+        return im_gt, im_pr, im_er
+
+    ani = animation.FuncAnimation(fig, _update, frames=len(angles), interval=max(20, int(1000 / max(1, fps))), blit=False)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    ani.save(str(out_path), writer=animation.PillowWriter(fps=max(1, fps)))
+    plt.close(fig)
 
 
 def main() -> None:
     import torch
-    import plotly.graph_objects as go
+    import matplotlib.pyplot as plt
 
     args = parse_args()
 
@@ -112,22 +199,30 @@ def main() -> None:
     drr_t = torch.from_numpy(drr).to(device)
     shape_dhw = (ct.shape[0], ct.shape[1], ct.shape[2])
 
-    checkpoint = args.checkpoint or default_checkpoint(args.model)
-    try:
-        ckpt = torch.load(ROOT / checkpoint, map_location=device, weights_only=True)
-    except TypeError:
-        ckpt = torch.load(ROOT / checkpoint, map_location=device)
-    except Exception:
-        ckpt = torch.load(ROOT / checkpoint, map_location=device)
-
     with torch.no_grad():
         if args.model == "baseline":
+            checkpoint = args.checkpoint or default_checkpoint(args.model)
+            try:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device, weights_only=True)
+            except TypeError:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device)
+            except Exception:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device)
+
             model = BaselineXrayToCTNet(in_channels=2, base_channels=16).to(device)
             model.load_state_dict(ckpt["model_state"] if isinstance(ckpt, dict) and "model_state" in ckpt else ckpt)
             model.eval()
             pred = model(drr_t, shape_dhw)
 
         elif args.model == "uncertainty":
+            checkpoint = args.checkpoint or default_checkpoint(args.model)
+            try:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device, weights_only=True)
+            except TypeError:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device)
+            except Exception:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device)
+
             ckpt_args = ckpt.get("args", {}) if isinstance(ckpt, dict) else {}
             variant = ckpt_args.get("model_variant", "v1")
             base_channels = int(ckpt_args.get("base_channels", 16))
@@ -136,7 +231,38 @@ def main() -> None:
             model.eval()
             pred, _ = model(drr_t, shape_dhw)
 
+        elif args.model == "blend":
+            b_path = ROOT / args.baseline_checkpoint
+            u_path = ROOT / args.uncertainty_checkpoint
+            b_ckpt = torch.load(b_path, map_location=device)
+            u_ckpt = torch.load(u_path, map_location=device)
+
+            b_model = BaselineXrayToCTNet(in_channels=2, base_channels=16).to(device)
+            b_model.load_state_dict(b_ckpt["model_state"] if isinstance(b_ckpt, dict) and "model_state" in b_ckpt else b_ckpt)
+            b_model.eval()
+
+            u_args = u_ckpt.get("args", {}) if isinstance(u_ckpt, dict) else {}
+            u_variant = u_args.get("model_variant", "v2")
+            u_base_channels = int(u_args.get("base_channels", 16))
+            u_model = build_uncertainty_model(model_variant=u_variant, in_channels=2, base_channels=u_base_channels).to(device)
+            u_model.load_state_dict(u_ckpt["model_state"] if isinstance(u_ckpt, dict) and "model_state" in u_ckpt else u_ckpt)
+            u_model.eval()
+
+            pred_b = b_model(drr_t, shape_dhw)
+            pred_u, _ = u_model(drr_t, shape_dhw)
+            alpha = float(min(1.0, max(0.0, args.blend_alpha)))
+            pred = (1.0 - alpha) * pred_b + alpha * pred_u
+            checkpoint = f"blend(b={args.baseline_checkpoint},u={args.uncertainty_checkpoint},alpha={alpha:.3f})"
+
         else:
+            checkpoint = args.checkpoint or default_checkpoint(args.model)
+            try:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device, weights_only=True)
+            except TypeError:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device)
+            except Exception:
+                ckpt = torch.load(ROOT / checkpoint, map_location=device)
+
             ckpt_args = ckpt.get("args", {}) if isinstance(ckpt, dict) else {}
             base_channels = int(ckpt_args.get("base_channels", 16))
             timesteps = int(ckpt_args.get("timesteps", 200))
@@ -166,232 +292,92 @@ def main() -> None:
         gt_np = gaussian_filter(gt_np, sigma=float(args.smooth_sigma))
         err_np = np.abs(pred_np - gt_np)
 
-    stride = max(1, int(args.downsample))
-    max_voxels = max(20000, int(args.max_voxels))
-    total_voxels = int(pred_np.size / (stride ** 3))
-    if total_voxels > max_voxels:
-        ratio = (total_voxels / max_voxels) ** (1.0 / 3.0)
-        stride = max(stride, int(np.ceil(ratio)))
+    out_dir = ROOT / args.out_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
 
-    pred_ds = pred_np[::stride, ::stride, ::stride]
-    gt_ds = gt_np[::stride, ::stride, ::stride]
-    err_ds = err_np[::stride, ::stride, ::stride]
-
-    nx, ny, nz = pred_ds.shape
-    x, y, z = np.mgrid[0:nx, 0:ny, 0:nz]
-
-    q_surface_pred = float(np.quantile(pred_ds, min(max(args.surface_quantile, 0.01), 0.99)))
-    q_surface_gt = float(np.quantile(gt_ds, min(max(args.surface_quantile, 0.01), 0.99)))
-
-    tmin = float(args.threshold_min)
-    tmax = float(args.threshold_max)
-    nsteps = max(2, int(args.threshold_steps))
-    thresholds = np.linspace(tmin, tmax, nsteps)
-    thresholds = np.clip(thresholds, 0.0, 1.0)
-
-    lung_low = float(max(0.0, min(args.lung_low, 1.0)))
-    lung_high = float(max(lung_low + 1e-3, min(args.lung_high, 1.0)))
-
-    pred_lung = np.clip((pred_ds - lung_low) / max(lung_high - lung_low, 1e-6), 0.0, 1.0)
-    gt_lung = np.clip((gt_ds - lung_low) / max(lung_high - lung_low, 1e-6), 0.0, 1.0)
-
-    err_lo = float(np.quantile(err_ds, 0.70))
-    err_hi = float(max(np.quantile(err_ds, 0.995), err_lo + 1e-5))
-
-    surface_count = max(8, int(args.surface_count))
-
-    pred_surface_trace = go.Isosurface(
-        x=x.flatten(),
-        y=y.flatten(),
-        z=z.flatten(),
-        value=pred_ds.flatten(),
-        isomin=max(float(thresholds[0]), q_surface_pred * 0.7),
-        isomax=1.0,
-        opacity=0.22,
-        surface_count=surface_count,
-        colorscale="Viridis",
-        showscale=False,
-        caps=dict(x_show=False, y_show=False, z_show=False),
-        name="PredictionSurface",
-        visible=True,
-    )
-
-    pred_lung_trace = go.Volume(
-        x=x.flatten(),
-        y=y.flatten(),
-        z=z.flatten(),
-        value=pred_lung.flatten(),
-        isomin=0.15,
-        isomax=1.0,
-        opacity=0.10,
-        surface_count=max(10, surface_count // 2),
-        colorscale="Ice",
-        showscale=False,
-        name="PredictionLungWindow",
-        visible=False,
-    )
-
-    gt_surface_trace = go.Isosurface(
-        x=x.flatten(),
-        y=y.flatten(),
-        z=z.flatten(),
-        value=gt_ds.flatten(),
-        isomin=max(float(thresholds[0]), q_surface_gt * 0.7),
-        isomax=1.0,
-        opacity=0.22,
-        surface_count=surface_count,
-        colorscale="Blues",
-        showscale=False,
-        caps=dict(x_show=False, y_show=False, z_show=False),
-        name="GroundTruthSurface",
-        visible=False,
-    )
-
-    gt_lung_trace = go.Volume(
-        x=x.flatten(),
-        y=y.flatten(),
-        z=z.flatten(),
-        value=gt_lung.flatten(),
-        isomin=0.15,
-        isomax=1.0,
-        opacity=0.10,
-        surface_count=max(10, surface_count // 2),
-        colorscale="Ice",
-        showscale=False,
-        name="GroundTruthLungWindow",
-        visible=False,
-    )
-
-    err_trace = go.Volume(
-        x=x.flatten(),
-        y=y.flatten(),
-        z=z.flatten(),
-        value=err_ds.flatten(),
-        isomin=err_lo,
-        isomax=err_hi,
-        opacity=0.13,
-        surface_count=max(10, surface_count // 2),
-        colorscale="Inferno",
-        showscale=False,
-        name="AbsError",
-        visible=False,
-    )
-
-    fig = go.Figure(data=[pred_surface_trace, pred_lung_trace, gt_surface_trace, gt_lung_trace, err_trace])
-
-    slider_steps = []
-    for thr in thresholds:
-        step = {
-            "method": "restyle",
-            "args": [
-                {
-                    "isomin": [
-                        max(float(thr), q_surface_pred * 0.5),
-                        0.15,
-                        max(float(thr), q_surface_gt * 0.5),
-                        0.15,
-                        err_lo,
-                    ]
-                }
-            ],
-            "label": f"{thr:.2f}",
-        }
-        slider_steps.append(step)
-
-    fig.update_layout(
-        title=(
-            f"Interactive 3D CT Reconstruction | case={case_id} | model={args.model}"
-            f" | rotate/zoom/pan with mouse | stride={stride}"
-        ),
-        scene=dict(aspectmode="data", xaxis_visible=False, yaxis_visible=False, zaxis_visible=False),
-        margin=dict(l=0, r=0, t=55, b=0),
-        annotations=[
-            {
-                "text": (
-                    f"Lung window=[{lung_low:.2f},{lung_high:.2f}], "
-                    f"surface_q={args.surface_quantile:.2f}, smooth_sigma={args.smooth_sigma:.2f}"
-                ),
-                "x": 0.01,
-                "y": 1.02,
-                "xref": "paper",
-                "yref": "paper",
-                "showarrow": False,
-                "font": {"size": 11},
-            }
-        ],
-        updatemenus=[
-            {
-                "type": "buttons",
-                "direction": "left",
-                "x": 0.01,
-                "y": 1.08,
-                "buttons": [
-                    {
-                        "label": "Pred Surface",
-                        "method": "update",
-                        "args": [{"visible": [True, False, False, False, False]}],
-                    },
-                    {
-                        "label": "Pred Lung",
-                        "method": "update",
-                        "args": [{"visible": [False, True, False, False, False]}],
-                    },
-                    {
-                        "label": "GT Surface",
-                        "method": "update",
-                        "args": [{"visible": [False, False, True, False, False]}],
-                    },
-                    {
-                        "label": "GT Lung",
-                        "method": "update",
-                        "args": [{"visible": [False, False, False, True, False]}],
-                    },
-                    {
-                        "label": "Abs Error",
-                        "method": "update",
-                        "args": [{"visible": [False, False, False, False, True]}],
-                    },
-                    {
-                        "label": "Overlay",
-                        "method": "update",
-                        "args": [{"visible": [True, True, False, False, False]}],
-                    },
-                ],
-            }
-        ],
-        sliders=[
-            {
-                "active": 0,
-                "x": 0.18,
-                "y": 1.08,
-                "len": 0.8,
-                "pad": {"b": 0, "t": 0},
-                "currentvalue": {"prefix": "Threshold: "},
-                "steps": slider_steps,
-            }
-        ],
-    )
-
-    out_html = ROOT / args.out_html
-    out_html.parent.mkdir(parents=True, exist_ok=True)
-    fig.write_html(str(out_html), include_plotlyjs=True, full_html=True)
-
-    # Save reconstructed/GT volume for downstream volumetric analysis tools.
-    out_pred = out_html.with_name(out_html.stem + f"_{case_id}_{args.model}_recon.npy")
-    out_gt = out_html.with_name(out_html.stem + f"_{case_id}_{args.model}_gt.npy")
+    prefix = (args.output_prefix or f"{case_id}_{args.model}").strip()
+    out_pred = out_dir / f"{prefix}_recon.npy"
+    out_gt = out_dir / f"{prefix}_gt.npy"
+    out_err = out_dir / f"{prefix}_err.npy"
     np.save(out_pred, pred_np.astype(np.float32))
     np.save(out_gt, gt_np.astype(np.float32))
+    np.save(out_err, err_np.astype(np.float32))
+
+    z = gt_np.shape[0] // 2
+    y = gt_np.shape[1] // 2
+    x = gt_np.shape[2] // 2
+    vmax_err = float(max(np.quantile(err_np, 0.99), 1e-6))
+
+    fig, axes = plt.subplots(2, 3, figsize=(12, 7))
+    panels = [
+        (gt_np[z], "GT axial", "gray", 0.0, 1.0),
+        (pred_np[z], "Pred axial", "gray", 0.0, 1.0),
+        (err_np[z], "Err axial", "inferno", 0.0, vmax_err),
+        (gt_np[:, y, :], "GT coronal", "gray", 0.0, 1.0),
+        (pred_np[:, y, :], "Pred coronal", "gray", 0.0, 1.0),
+        (gt_np[:, :, x], "GT sagittal", "gray", 0.0, 1.0),
+    ]
+    for ax, (img, title, cmap, lo, hi) in zip(axes.ravel(), panels):
+        ax.imshow(img, cmap=cmap, vmin=lo, vmax=hi)
+        ax.set_title(title, fontsize=9)
+        ax.axis("off")
+    fig.tight_layout()
+    out_panel = out_dir / f"{prefix}_panel.png"
+    fig.savefig(out_panel, dpi=170)
+    plt.close(fig)
+
+    out_ax = out_dir / f"{prefix}_axial_scroll.gif"
+    out_co = out_dir / f"{prefix}_coronal_scroll.gif"
+    out_sa = out_dir / f"{prefix}_sagittal_scroll.gif"
+    out_turn = out_dir / f"{prefix}_turntable_mip.gif"
+    _save_slice_scroll_gif(gt_np, pred_np, err_np, axis=0, step=args.slice_step, fps=args.fps, out_path=out_ax)
+    _save_slice_scroll_gif(gt_np, pred_np, err_np, axis=1, step=args.slice_step, fps=args.fps, out_path=out_co)
+    _save_slice_scroll_gif(gt_np, pred_np, err_np, axis=2, step=args.slice_step, fps=args.fps, out_path=out_sa)
+    _save_turntable_mip_gif(gt_np, pred_np, err_np, n_frames=args.turntable_frames, fps=args.fps, out_path=out_turn)
+
+    mae = float(np.mean(np.abs(pred_np - gt_np)))
+    psnr = _psnr(pred_np, gt_np)
+    try:
+        import torch
+        ssim = ssim_3d_global(torch.from_numpy(pred_np[None, None]), torch.from_numpy(gt_np[None, None]))
+    except Exception:
+        ssim = float("nan")
+
+    out_txt = out_dir / f"{prefix}_summary.txt"
+    out_txt.write_text(
+        "\n".join(
+            [
+                f"case_id={case_id}",
+                f"model={args.model}",
+                f"checkpoint={checkpoint}",
+                f"patch_size={args.patch_size}",
+                f"mae={mae:.8f}",
+                f"psnr={psnr:.8f}",
+                f"ssim={ssim:.8f}",
+                f"panel_png={out_panel}",
+                f"turntable_gif={out_turn}",
+                f"axial_gif={out_ax}",
+                f"coronal_gif={out_co}",
+                f"sagittal_gif={out_sa}",
+                f"recon_npy={out_pred}",
+                f"gt_npy={out_gt}",
+                f"err_npy={out_err}",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
 
     print(f"CASE_ID={case_id}")
     print(f"MODEL={args.model}")
-    print(f"RENDER_STRIDE={stride}")
-    print(f"LUNG_WINDOW={lung_low:.3f},{lung_high:.3f}")
-    print(f"HTML={out_html}")
+    print(f"PANEL_PNG={out_panel}")
+    print(f"TURNTABLE_GIF={out_turn}")
+    print(f"AXIAL_GIF={out_ax}")
+    print(f"CORONAL_GIF={out_co}")
+    print(f"SAGITTAL_GIF={out_sa}")
     print(f"RECON_NPY={out_pred}")
     print(f"GT_NPY={out_gt}")
-
-    if args.open_browser:
-        webbrowser.open(out_html.resolve().as_uri())
+    print(f"SUMMARY_TXT={out_txt}")
 
 
 if __name__ == "__main__":

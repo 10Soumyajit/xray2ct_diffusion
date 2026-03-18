@@ -1,0 +1,2 @@
+split,n_cases,mean_nll,mean_l1,mean_mae,mean_psnr,mean_ssim,mean_dice_lung_proxy,mean_dice_liver_proxy,mean_dice_bone_proxy,mean_sigma,mean_cov_1sigma,mean_cov_2sigma,checkpoint
+test,40,-0.34582565,0.34399105,0.34399105,8.05734571,0.08532418,0.30070906,0.20598900,0.35752393,0.39289594,0.61202955,0.94219780,artifacts/uncertainty_unet_v2_best.pt

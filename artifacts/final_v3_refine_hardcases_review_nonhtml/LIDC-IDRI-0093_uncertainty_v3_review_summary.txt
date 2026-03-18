@@ -1,0 +1,15 @@
+case_id=LIDC-IDRI-0093
+model=uncertainty
+checkpoint=artifacts/uncertainty_unet_v3_real_finetune_best.pt
+patch_size=64
+mae=0.24836934
+psnr=9.97290855
+ssim=0.39470801
+panel_png=D:\xray2ct_diffusion\artifacts\final_v3_refine_hardcases_review_nonhtml\LIDC-IDRI-0093_uncertainty_v3_review_panel.png
+turntable_gif=D:\xray2ct_diffusion\artifacts\final_v3_refine_hardcases_review_nonhtml\LIDC-IDRI-0093_uncertainty_v3_review_turntable_mip.gif
+axial_gif=D:\xray2ct_diffusion\artifacts\final_v3_refine_hardcases_review_nonhtml\LIDC-IDRI-0093_uncertainty_v3_review_axial_scroll.gif
+coronal_gif=D:\xray2ct_diffusion\artifacts\final_v3_refine_hardcases_review_nonhtml\LIDC-IDRI-0093_uncertainty_v3_review_coronal_scroll.gif
+sagittal_gif=D:\xray2ct_diffusion\artifacts\final_v3_refine_hardcases_review_nonhtml\LIDC-IDRI-0093_uncertainty_v3_review_sagittal_scroll.gif
+recon_npy=D:\xray2ct_diffusion\artifacts\final_v3_refine_hardcases_review_nonhtml\LIDC-IDRI-0093_uncertainty_v3_review_recon.npy
+gt_npy=D:\xray2ct_diffusion\artifacts\final_v3_refine_hardcases_review_nonhtml\LIDC-IDRI-0093_uncertainty_v3_review_gt.npy
+err_npy=D:\xray2ct_diffusion\artifacts\final_v3_refine_hardcases_review_nonhtml\LIDC-IDRI-0093_uncertainty_v3_review_err.npy

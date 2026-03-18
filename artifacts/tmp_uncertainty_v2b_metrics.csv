@@ -1,2 +1,0 @@
-epoch,train_nll,train_loss,train_mae,val_nll,val_loss,val_mae,val_psnr,val_mean_sigma
-1,-0.20549259,0.13945207,0.28672325,7.89263407,1.74251302,0.31717398,9.56320495,0.10798120

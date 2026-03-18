@@ -71,6 +71,36 @@ def gaussian_nll(mean, logvar, target, clamp_min: float, clamp_max: float):
     return 0.5 * (precision * sq_error + bounded_logvar).mean(), bounded_logvar
 
 
+def ssim_loss_3d(pred, target, data_range: float = 1.0):
+    x = pred.float()
+    y = target.float()
+
+    mu_x = x.mean()
+    mu_y = y.mean()
+    var_x = ((x - mu_x) ** 2).mean()
+    var_y = ((y - mu_y) ** 2).mean()
+    cov_xy = ((x - mu_x) * (y - mu_y)).mean()
+
+    c1 = (0.01 * data_range) ** 2
+    c2 = (0.03 * data_range) ** 2
+    numerator = (2.0 * mu_x * mu_y + c1) * (2.0 * cov_xy + c2)
+    denominator = (mu_x ** 2 + mu_y ** 2 + c1) * (var_x + var_y + c2)
+    ssim = numerator / denominator.clamp(min=1e-12)
+    return 1.0 - ssim
+
+
+def gradient_consistency_loss(pred, target):
+    pz = pred[:, :, 1:, :, :] - pred[:, :, :-1, :, :]
+    py = pred[:, :, :, 1:, :] - pred[:, :, :, :-1, :]
+    px = pred[:, :, :, :, 1:] - pred[:, :, :, :, :-1]
+
+    tz = target[:, :, 1:, :, :] - target[:, :, :-1, :, :]
+    ty = target[:, :, :, 1:, :] - target[:, :, :, :-1, :]
+    tx = target[:, :, :, :, 1:] - target[:, :, :, :, :-1]
+
+    return (pz - tz).abs().mean() + (py - ty).abs().mean() + (px - tx).abs().mean()
+
+
 def _is_better(current: float, best: float, metric: str) -> bool:
     if np.isnan(current):
         return False
@@ -113,6 +143,10 @@ def _write_metric_row(csv_path: Path, row: dict) -> None:
                 "val_mae",
                 "val_psnr",
                 "val_mean_sigma",
+                "train_ssim_loss",
+                "train_grad_loss",
+                "val_ssim_loss",
+                "val_grad_loss",
             ],
         )
         if not exists:
@@ -135,6 +169,10 @@ def _init_metrics_csv(csv_path: Path) -> None:
                 "val_mae",
                 "val_psnr",
                 "val_mean_sigma",
+                "train_ssim_loss",
+                "train_grad_loss",
+                "val_ssim_loss",
+                "val_grad_loss",
             ],
         )
         writer.writeheader()
@@ -224,23 +262,34 @@ def train(args: argparse.Namespace) -> None:
     else:
         _init_metrics_csv(metrics_csv)
 
-    def iterate_loader(loader, train_mode: bool, nll_weight: float, l1_weight: float, sigma_reg_weight: float):
+    def iterate_loader(
+        loader,
+        train_mode: bool,
+        nll_weight: float,
+        l1_weight: float,
+        sigma_reg_weight: float,
+        ssim_weight: float,
+        grad_weight: float,
+    ):
         model.train(train_mode)
         total_nll = 0.0
         total_loss = 0.0
         total_mae = 0.0
         total_psnr = 0.0
         total_sigma = 0.0
+        total_ssim_loss = 0.0
+        total_grad_loss = 0.0
         steps = 0
 
         for batch in loader:
             ct = torch.from_numpy(batch["ct"]).to(device)
             drr = torch.from_numpy(batch["drr"]).to(device)
+            geometry = torch.from_numpy(batch["geometry"]).to(device)
 
             target_shape = (ct.shape[2], ct.shape[3], ct.shape[4])
 
             with torch.set_grad_enabled(train_mode):
-                mean, logvar = model(drr, target_shape)
+                mean, logvar = model(drr, target_shape, geometry=geometry)
                 nll, bounded_logvar = gaussian_nll(
                     mean,
                     logvar,
@@ -250,9 +299,17 @@ def train(args: argparse.Namespace) -> None:
                 )
 
                 recon_l1 = torch.abs(mean - ct).mean()
+                recon_ssim = ssim_loss_3d(mean, ct)
+                recon_grad = gradient_consistency_loss(mean, ct)
                 sigma = torch.exp(0.5 * bounded_logvar)
                 sigma_mean = sigma.mean()
-                loss = nll_weight * nll + l1_weight * recon_l1 + sigma_reg_weight * sigma_mean
+                loss = (
+                    nll_weight * nll
+                    + l1_weight * recon_l1
+                    + ssim_weight * recon_ssim
+                    + grad_weight * recon_grad
+                    + sigma_reg_weight * sigma_mean
+                )
 
                 if train_mode:
                     optimizer.zero_grad(set_to_none=True)
@@ -264,6 +321,8 @@ def train(args: argparse.Namespace) -> None:
             total_mae += mae_metric(mean.detach(), ct)
             total_psnr += psnr_metric(mean.detach(), ct)
             total_sigma += float(sigma.mean().item())
+            total_ssim_loss += float(recon_ssim.detach().item())
+            total_grad_loss += float(recon_grad.detach().item())
             steps += 1
 
         denom = max(steps, 1)
@@ -273,28 +332,36 @@ def train(args: argparse.Namespace) -> None:
             total_mae / denom,
             total_psnr / denom,
             total_sigma / denom,
+            total_ssim_loss / denom,
+            total_grad_loss / denom,
         )
 
     for epoch in range(start_epoch, start_epoch + args.epochs):
         nll_w, l1_w, sigma_w, phase_name = _phase_weights(epoch, args)
-        train_nll, train_loss, train_mae, train_psnr, train_sigma = iterate_loader(
+        train_nll, train_loss, train_mae, train_psnr, train_sigma, train_ssim_loss, train_grad_loss = iterate_loader(
             train_loader,
             train_mode=True,
             nll_weight=nll_w,
             l1_weight=l1_w,
             sigma_reg_weight=sigma_w,
+            ssim_weight=args.ssim_weight,
+            grad_weight=args.grad_weight,
         )
 
         if val_loader is not None:
-            val_nll, val_loss, val_mae, val_psnr, val_sigma = iterate_loader(
+            val_nll, val_loss, val_mae, val_psnr, val_sigma, val_ssim_loss, val_grad_loss = iterate_loader(
                 val_loader,
                 train_mode=False,
                 nll_weight=nll_w,
                 l1_weight=l1_w,
                 sigma_reg_weight=sigma_w,
+                ssim_weight=args.ssim_weight,
+                grad_weight=args.grad_weight,
             )
         else:
-            val_nll, val_loss, val_mae, val_psnr, val_sigma = (
+            val_nll, val_loss, val_mae, val_psnr, val_sigma, val_ssim_loss, val_grad_loss = (
+                float("nan"),
+                float("nan"),
                 float("nan"),
                 float("nan"),
                 float("nan"),
@@ -305,8 +372,9 @@ def train(args: argparse.Namespace) -> None:
         print(
             f"EPOCH={epoch} PHASE={phase_name} W_NLL={nll_w:.3f} W_L1={l1_w:.3f} W_SIGMA={sigma_w:.3f} "
             f"TRAIN_NLL={train_nll:.6f} TRAIN_LOSS={train_loss:.6f} TRAIN_MAE={train_mae:.6f} TRAIN_PSNR={train_psnr:.3f} "
-            f"TRAIN_SIGMA={train_sigma:.6f} VAL_NLL={val_nll:.6f} VAL_LOSS={val_loss:.6f} VAL_MAE={val_mae:.6f} "
-            f"VAL_PSNR={val_psnr:.3f} VAL_SIGMA={val_sigma:.6f}"
+            f"TRAIN_SIGMA={train_sigma:.6f} TRAIN_SSIM_LOSS={train_ssim_loss:.6f} TRAIN_GRAD_LOSS={train_grad_loss:.6f} "
+            f"VAL_NLL={val_nll:.6f} VAL_LOSS={val_loss:.6f} VAL_MAE={val_mae:.6f} "
+            f"VAL_PSNR={val_psnr:.3f} VAL_SIGMA={val_sigma:.6f} VAL_SSIM_LOSS={val_ssim_loss:.6f} VAL_GRAD_LOSS={val_grad_loss:.6f}"
         )
 
         _write_metric_row(
@@ -321,6 +389,10 @@ def train(args: argparse.Namespace) -> None:
                 "val_mae": f"{val_mae:.8f}",
                 "val_psnr": f"{val_psnr:.8f}",
                 "val_mean_sigma": f"{val_sigma:.8f}",
+                "train_ssim_loss": f"{train_ssim_loss:.8f}",
+                "train_grad_loss": f"{train_grad_loss:.8f}",
+                "val_ssim_loss": f"{val_ssim_loss:.8f}",
+                "val_grad_loss": f"{val_grad_loss:.8f}",
             },
         )
 
@@ -360,7 +432,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--base-channels", type=int, default=16)
-    parser.add_argument("--model-variant", default="v2", choices=["v1", "v2"])
+    parser.add_argument("--model-variant", default="v3", choices=["v1", "v2", "v3"])
     parser.add_argument("--patch-size", type=int, default=64)
     parser.add_argument("--limit", type=int, default=20, help="Max train samples for quick experiments")
     parser.add_argument("--val-limit", type=int, default=8, help="Max val samples for quick experiments")
@@ -373,6 +445,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--nll-weight", type=float, default=0.2, help="Weight for Gaussian NLL term")
     parser.add_argument("--l1-weight", type=float, default=0.5, help="Weight for mean reconstruction L1 term")
     parser.add_argument("--sigma-reg-weight", type=float, default=0.01, help="Weight for sigma magnitude regularization")
+    parser.add_argument("--ssim-weight", type=float, default=0.2, help="Weight for structural SSIM loss term")
+    parser.add_argument("--grad-weight", type=float, default=0.15, help="Weight for gradient consistency loss term")
     parser.add_argument("--warmup-epochs", type=int, default=5, help="Number of warmup epochs before finetune phase")
     parser.add_argument("--nll-weight-warmup", type=float, default=0.0)
     parser.add_argument("--l1-weight-warmup", type=float, default=1.0)

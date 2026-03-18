@@ -64,8 +64,23 @@ class XRayCTDataset:
         split = (row.get("split") or "train").strip()
 
         ct_path = self._resolve((row.get("ct_path") or "").strip())
-        pa_path = self._resolve((row.get("drr_pa_path") or "").strip())
-        lat_path = self._resolve((row.get("drr_lat_path") or "").strip())
+        xray_pa_rel = (row.get("xray_pa_path") or "").strip()
+        xray_lat_rel = (row.get("xray_lat_path") or "").strip()
+        drr_pa_rel = (row.get("drr_pa_path") or "").strip()
+        drr_lat_rel = (row.get("drr_lat_path") or "").strip()
+
+        if xray_pa_rel and xray_lat_rel:
+            xray_pa_path = self._resolve(xray_pa_rel)
+            xray_lat_path = self._resolve(xray_lat_rel)
+            use_xray = xray_pa_path.exists() and xray_lat_path.exists()
+        else:
+            use_xray = False
+
+        pa_rel = xray_pa_rel if use_xray else drr_pa_rel
+        lat_rel = xray_lat_rel if use_xray else drr_lat_rel
+
+        pa_path = self._resolve(pa_rel)
+        lat_path = self._resolve(lat_rel)
         geom_path = self._resolve((row.get("geometry_path") or "").strip())
 
         ct = np.load(ct_path).astype(np.float32)

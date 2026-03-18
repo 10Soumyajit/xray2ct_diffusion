@@ -1,0 +1,12 @@
+case_id=LIDC-IDRI-0105
+split=test
+model=blend
+checkpoint=blend(b=artifacts/baseline_unet_best.pt,u=artifacts/uncertainty_unet_v2_best.pt,alpha=0.800)
+patch_size=64
+threshold=0.45
+voxel_stride=2
+mae=0.31347007
+psnr=7.96585223
+png=D:\xray2ct_diffusion\artifacts\final_blend_uncertaintytag\LIDC-IDRI-0105_uncertainty_3dview.png
+recon_npy=D:\xray2ct_diffusion\artifacts\final_blend_uncertaintytag\LIDC-IDRI-0105_uncertainty_recon.npy
+gt_npy=D:\xray2ct_diffusion\artifacts\final_blend_uncertaintytag\LIDC-IDRI-0105_uncertainty_gt.npy

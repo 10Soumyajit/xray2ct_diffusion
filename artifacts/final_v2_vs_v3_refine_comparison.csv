@@ -1,0 +1,5 @@
+split,model,n_cases,mae,psnr,ssim,nll,cov_1sigma,cov_2sigma,checkpoint
+test,uncertainty_v2_refine,40,0.34399105,8.05734571,0.08532418,-0.34582565,0.61202955,0.94219780,artifacts/uncertainty_unet_v2_best.pt
+test,uncertainty_v3_refine,40,0.19167890,11.80218939,0.53880848,-0.90798798,0.72002945,0.92538528,artifacts/uncertainty_unet_v3_real_finetune_best.pt
+ext,uncertainty_v2_refine,29,0.33440146,8.30025168,0.05979438,-0.33871595,0.63113232,0.93758103,artifacts/uncertainty_unet_v2_best.pt
+ext,uncertainty_v3_refine,29,0.19637606,11.58162821,0.51933190,-0.85532554,0.71206823,0.91599445,artifacts/uncertainty_unet_v3_real_finetune_best.pt

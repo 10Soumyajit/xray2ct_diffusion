@@ -1,0 +1,10 @@
+patients_total=290
+patients_ready_for_pairing=290
+patients_missing_ct=0
+patients_missing_xray=0
+patients_with_dx_or_cr=290
+patients_with_ct=290
+split_train=182
+split_val=39
+split_test=40
+split_ext=29

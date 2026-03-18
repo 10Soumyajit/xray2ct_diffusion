@@ -1,0 +1,3 @@
+split,delta_mae_v3_minus_v2,delta_psnr_v3_minus_v2,delta_ssim_v3_minus_v2,delta_nll_v3_minus_v2
+test,-0.152312,3.744844,0.453484,-0.562162
+ext,-0.138025,3.281377,0.459538,-0.516610

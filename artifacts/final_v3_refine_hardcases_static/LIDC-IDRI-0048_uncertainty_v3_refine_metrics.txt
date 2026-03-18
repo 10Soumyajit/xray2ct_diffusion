@@ -1,0 +1,12 @@
+case_id=LIDC-IDRI-0048
+split=ext
+model=uncertainty
+checkpoint=artifacts/uncertainty_unet_v3_real_finetune_best.pt
+patch_size=64
+threshold=0.45
+voxel_stride=2
+mae=0.22393334
+psnr=10.07036518
+png=D:\xray2ct_diffusion\artifacts\final_v3_refine_hardcases_static\LIDC-IDRI-0048_uncertainty_v3_refine_3dview.png
+recon_npy=D:\xray2ct_diffusion\artifacts\final_v3_refine_hardcases_static\LIDC-IDRI-0048_uncertainty_v3_refine_recon.npy
+gt_npy=D:\xray2ct_diffusion\artifacts\final_v3_refine_hardcases_static\LIDC-IDRI-0048_uncertainty_v3_refine_gt.npy

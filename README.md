@@ -59,11 +59,11 @@ D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\preview_train_batch.py --s
 ## Baseline training script
 
 ```powershell
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe -m pip install -r requirements.txt
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe -m pip install torch torchvision torchaudio
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\train_unet_baseline.py --check-only --split train --batch-size 2
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\train_unet_baseline.py --epochs 1 --batch-size 1 --limit 20 --val-limit 8 --patch-size 64 --num-workers 0 --cpu
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\train_unet_baseline.py --epochs 1 --batch-size 1 --limit 20 --val-limit 8 --patch-size 64 --resume --cpu
+D:/xray2ct_diffusion/.venv/Scripts/python.exe -m pip install -r requirements.txt
+D:/xray2ct_diffusion/.venv/Scripts/python.exe -m pip install torch torchvision torchaudio
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\train_unet_baseline.py --check-only --split train --batch-size 2
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\train_unet_baseline.py --epochs 1 --batch-size 1 --limit 20 --val-limit 8 --patch-size 64 --num-workers 0 --cpu
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\train_unet_baseline.py --epochs 1 --batch-size 1 --limit 20 --val-limit 8 --patch-size 64 --resume --cpu
 ```
 
 Use `--cpu` for CPU-only runs, or remove `--cpu` to use CUDA when available.
@@ -72,13 +72,13 @@ Training writes [artifacts/baseline_unet_last.pt](artifacts/baseline_unet_last.p
 ## Plot training curves
 
 ```powershell
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\plot_baseline_metrics.py --metrics-csv artifacts\baseline_metrics.csv --out-dir artifacts
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\plot_baseline_metrics.py --metrics-csv artifacts\baseline_metrics.csv --out-dir artifacts
 ```
 
 ## Test evaluation
 
 ```powershell
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\evaluate_baseline.py --checkpoint artifacts\baseline_unet_best.pt --split test --batch-size 1 --patch-size 64 --num-workers 0
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\evaluate_baseline.py --checkpoint artifacts\baseline_unet_best.pt --split test --batch-size 1 --patch-size 64 --num-workers 0
 ```
 
 Baseline evaluation writes SSIM and anatomy-proxy Dice fields (`dice_lung_proxy`, `dice_liver_proxy`, `dice_bone_proxy`) to the per-case and summary CSV outputs.
@@ -87,9 +87,9 @@ Threshold presets are available via `--threshold-profile baseline|uncertainty|di
 ## Uncertainty-aware baseline (Gaussian NLL)
 
 ```powershell
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\train_uncertainty_baseline.py --epochs 1 --batch-size 1 --limit 20 --val-limit 8 --patch-size 64 --num-workers 0 --cpu
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\train_uncertainty_baseline.py --epochs 1 --batch-size 1 --limit 20 --val-limit 8 --patch-size 64 --resume --cpu
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\evaluate_uncertainty_baseline.py --checkpoint artifacts\uncertainty_unet_best.pt --split test --batch-size 1 --patch-size 64 --num-workers 0
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\train_uncertainty_baseline.py --epochs 1 --batch-size 1 --limit 20 --val-limit 8 --patch-size 64 --num-workers 0 --cpu
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\train_uncertainty_baseline.py --epochs 1 --batch-size 1 --limit 20 --val-limit 8 --patch-size 64 --resume --cpu
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\evaluate_uncertainty_baseline.py --checkpoint artifacts\uncertainty_unet_best.pt --split test --batch-size 1 --patch-size 64 --num-workers 0
 ```
 
 Uncertainty evaluation includes the same reconstruction/anatomy metrics (`SSIM` + proxy Dice) in addition to NLL and uncertainty calibration terms.
@@ -102,9 +102,9 @@ Model variants:
 Example retrain with improved architecture:
 
 ```powershell
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\train_uncertainty_baseline.py --model-variant v2 --epochs 30 --batch-size 1 --patch-size 64 --num-workers 0 --lr 3e-4 --logvar-max 0.5 --warmup-epochs 5 --nll-weight-warmup 0.0 --l1-weight-warmup 1.0 --sigma-reg-weight-warmup 0.0 --nll-weight 0.2 --l1-weight 0.5 --sigma-reg-weight 0.05 --best-metric mae --metrics-csv artifacts\uncertainty_v2_metrics.csv --ckpt-last artifacts\uncertainty_unet_v2_last.pt --ckpt-best artifacts\uncertainty_unet_v2_best.pt
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\train_uncertainty_baseline.py --model-variant v2 --epochs 30 --batch-size 1 --patch-size 64 --num-workers 0 --lr 3e-4 --logvar-max 0.5 --warmup-epochs 5 --nll-weight-warmup 0.0 --l1-weight-warmup 1.0 --sigma-reg-weight-warmup 0.0 --nll-weight 0.2 --l1-weight 0.5 --sigma-reg-weight 0.05 --best-metric mae --metrics-csv artifacts\uncertainty_v2_metrics.csv --ckpt-last artifacts\uncertainty_unet_v2_last.pt --ckpt-best artifacts\uncertainty_unet_v2_best.pt
 
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\evaluate_uncertainty_baseline.py --checkpoint artifacts\uncertainty_unet_v2_best.pt --split test --batch-size 1 --patch-size 64 --num-workers 0
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\evaluate_uncertainty_baseline.py --checkpoint artifacts\uncertainty_unet_v2_best.pt --split test --batch-size 1 --patch-size 64 --num-workers 0
 ```
 
 These settings use a two-stage schedule (L1 warmup, then NLL-regularized finetune) to reduce mean-collapse in probabilistic training.
@@ -112,7 +112,7 @@ These settings use a two-stage schedule (L1 warmup, then NLL-regularized finetun
 ## Plot uncertainty calibration
 
 ```powershell
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\plot_uncertainty_metrics.py --summary-csv artifacts\test_uncertainty_metrics.csv --per-case-csv artifacts\test_uncertainty_metrics_per_case.csv --out-dir artifacts
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\plot_uncertainty_metrics.py --summary-csv artifacts\test_uncertainty_metrics.csv --per-case-csv artifacts\test_uncertainty_metrics_per_case.csv --out-dir artifacts
 ```
 
 This command writes [artifacts/uncertainty_calibration_coverage.png](artifacts/uncertainty_calibration_coverage.png) and [artifacts/uncertainty_coverage_histograms.png](artifacts/uncertainty_coverage_histograms.png).
@@ -122,9 +122,9 @@ Uncertainty runs write [artifacts/uncertainty_unet_last.pt](artifacts/uncertaint
 ## Diffusion baseline (conditional DDPM/DDIM)
 
 ```powershell
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\train_diffusion_baseline.py --epochs 1 --batch-size 1 --limit 20 --val-limit 8 --patch-size 64 --timesteps 200 --val-sample-steps 20 --num-workers 0 --cpu
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\train_diffusion_baseline.py --epochs 1 --batch-size 1 --limit 20 --val-limit 8 --patch-size 64 --timesteps 200 --val-sample-steps 20 --resume --cpu
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\evaluate_diffusion_baseline.py --checkpoint artifacts\diffusion_unet_best.pt --split test --batch-size 1 --patch-size 64 --num-workers 0 --sample-steps 30
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\train_diffusion_baseline.py --epochs 1 --batch-size 1 --limit 20 --val-limit 8 --patch-size 64 --timesteps 200 --val-sample-steps 20 --num-workers 0 --cpu
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\train_diffusion_baseline.py --epochs 1 --batch-size 1 --limit 20 --val-limit 8 --patch-size 64 --timesteps 200 --val-sample-steps 20 --resume --cpu
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\evaluate_diffusion_baseline.py --checkpoint artifacts\diffusion_unet_best.pt --split test --batch-size 1 --patch-size 64 --num-workers 0 --sample-steps 30
 ```
 
 Diffusion evaluation also exports `mean_ssim`, `mean_dice_lung_proxy`, `mean_dice_liver_proxy`, and `mean_dice_bone_proxy` for direct literature-aligned comparison.
@@ -141,13 +141,13 @@ Profiles live in [configs/experiments](configs/experiments):
 Use one command per model/profile:
 
 ```powershell
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\run_experiment.py --profile quick --model baseline --phase train-eval
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\run_experiment.py --profile quick --model uncertainty --phase train-eval
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\run_experiment.py --profile quick --model diffusion --phase train-eval
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\run_experiment.py --profile quick --model baseline --phase train-eval
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\run_experiment.py --profile quick --model uncertainty --phase train-eval
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\run_experiment.py --profile quick --model diffusion --phase train-eval
 
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\run_experiment.py --profile full --model baseline --phase train-eval
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\run_experiment.py --profile full --model uncertainty --phase train-eval
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\run_experiment.py --profile full --model diffusion --phase train-eval
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\run_experiment.py --profile full --model baseline --phase train-eval
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\run_experiment.py --profile full --model uncertainty --phase train-eval
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\run_experiment.py --profile full --model diffusion --phase train-eval
 ```
 
 Useful flags:
@@ -155,14 +155,14 @@ Useful flags:
 - `--resume`
 - `--cpu`
 - `--dry-run` (print generated commands only)
-- `--python D:/xray2ct_diffusion/.venv311/Scripts/python.exe`
+- `--python D:/xray2ct_diffusion/.venv/Scripts/python.exe`
 
 ## One-command full evaluation + comparison
 
 Run all three evaluators (baseline, uncertainty, diffusion) and rebuild consolidated comparison in one command:
 
 ```powershell
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\run_full_evaluation.py --split test --batch-size 1 --patch-size 64 --num-workers 0 --diffusion-sample-steps 30
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\run_full_evaluation.py --split test --batch-size 1 --patch-size 64 --num-workers 0 --diffusion-sample-steps 30
 ```
 
 Useful flags:
@@ -177,7 +177,7 @@ After dataset prep is validated, you can plug in model training modules (`UNet`,
 ## Qualitative figure export (fixed test cases)
 
 ```powershell
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\export_qualitative_figures.py --split test --num-cases 10 --patch-size 64 --diffusion-sample-steps 30 --out-dir artifacts\qualitative_test10 --metrics-csv artifacts\qualitative_test10\qualitative_metrics.csv
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\export_qualitative_figures.py --split test --num-cases 10 --patch-size 64 --diffusion-sample-steps 30 --out-dir artifacts\qualitative_test10 --metrics-csv artifacts\qualitative_test10\qualitative_metrics.csv
 ```
 
 This writes per-case figure panels to [artifacts/qualitative_test10](artifacts/qualitative_test10) and a summary CSV at [artifacts/qualitative_test10/qualitative_metrics.csv](artifacts/qualitative_test10/qualitative_metrics.csv).
@@ -185,7 +185,7 @@ This writes per-case figure panels to [artifacts/qualitative_test10](artifacts/q
 ## 3D view of reconstructed CT (main output)
 
 ```powershell
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\export_3d_reconstruction_view.py --split test --case-index 0 --model diffusion --patch-size 64 --diffusion-sample-steps 30 --out-dir artifacts\reconstruction_3d
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\export_3d_reconstruction_view.py --split test --case-index 0 --model diffusion --patch-size 64 --diffusion-sample-steps 30 --out-dir artifacts\reconstruction_3d
 ```
 
 This writes:
@@ -196,19 +196,48 @@ This writes:
 
 Output folder: [artifacts/reconstruction_3d](artifacts/reconstruction_3d)
 
-## Real-time interactive 3D viewer (browser)
+## 3D review pack (no HTML)
 
 ```powershell
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe -m pip install plotly
-D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\launch_interactive_3d_view.py --split test --case-index 0 --model diffusion --patch-size 64 --diffusion-sample-steps 40 --downsample 1 --max-voxels 220000 --smooth-sigma 0.9 --surface-quantile 0.72 --lung-low 0.08 --lung-high 0.38 --threshold-min 0.20 --threshold-max 0.72 --threshold-steps 14 --out-html artifacts\reconstruction_3d\interactive_view.html --open-browser
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\launch_interactive_3d_view.py --split test --case-index 0 --model diffusion --patch-size 64 --diffusion-sample-steps 40 --smooth-sigma 0.9 --slice-step 2 --turntable-frames 48 --fps 10 --out-dir artifacts\reconstruction_3d_review
 ```
 
-This creates an interactive HTML 3D viewer with higher-quality rendering where you can rotate/zoom/pan in real-time and switch between:
-- `Pred Surface`
-- `Pred Lung`
-- `GT Surface`
-- `GT Lung`
-- `Abs Error`
-- `Overlay`
+This creates a non-HTML review bundle for each case:
+- one 6-panel PNG overview (`*_panel.png`)
+- one rotating turntable MIP GIF (`*_turntable_mip.gif`)
+- axial/coronal/sagittal slice-scroll GIFs
+- reconstructed, GT, and error volumes (`*.npy`)
+- text summary with MAE/PSNR/SSIM
 
-Use the threshold slider to sharpen or soften visible lung structures.
+## Napari desktop viewer (non-HTML interactive)
+
+Install desktop viewer dependencies once:
+
+```powershell
+D:/xray2ct_diffusion/.venv/Scripts/python.exe -m pip install napari pyqt5
+```
+
+If you use model inference mode (`--manifest --model ...`), run with a torch-enabled environment.
+In this repository that is typically `.venv311`:
+
+```powershell
+D:/xray2ct_diffusion/.venv311/Scripts/python.exe -m pip install napari pyqt5
+```
+
+Open existing reconstructed volumes:
+
+```powershell
+D:/xray2ct_diffusion/.venv/Scripts/python.exe scripts\launch_napari_ct_viewer.py --recon-npy artifacts\reconstruction_3d\case001_recon.npy --gt-npy artifacts\reconstruction_3d\case001_gt.npy --name case001
+```
+
+Run model inference and open the selected case directly in Napari:
+
+```powershell
+D:/xray2ct_diffusion/.venv311/Scripts/python.exe scripts\launch_napari_ct_viewer.py --manifest data\real_paired\index\manifest_real_paired.csv --split ext --case-index 0 --model uncertainty --checkpoint artifacts\uncertainty_unet_v3_real_finetune_best.pt --patch-size 64 --refine-uncertainty --save-out-dir artifacts\napari_cases
+```
+
+Layers shown in Napari:
+- `GT` (if available)
+- `Reconstruction`
+- `AbsError` (if GT is available)
+

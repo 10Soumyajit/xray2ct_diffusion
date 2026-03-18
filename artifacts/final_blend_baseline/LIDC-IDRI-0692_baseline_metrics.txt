@@ -1,0 +1,12 @@
+case_id=LIDC-IDRI-0692
+split=test
+model=baseline
+checkpoint=artifacts/baseline_unet_best.pt
+patch_size=64
+threshold=0.45
+voxel_stride=2
+mae=0.32269037
+psnr=7.12203328
+png=D:\xray2ct_diffusion\artifacts\final_blend_baseline\LIDC-IDRI-0692_baseline_3dview.png
+recon_npy=D:\xray2ct_diffusion\artifacts\final_blend_baseline\LIDC-IDRI-0692_baseline_recon.npy
+gt_npy=D:\xray2ct_diffusion\artifacts\final_blend_baseline\LIDC-IDRI-0692_baseline_gt.npy

@@ -1,2 +1,0 @@
-case_id,split,l1,mae,psnr,ssim,dice_lung_proxy,dice_liver_proxy,dice_bone_proxy
-LIDC-IDRI-0007,test,0.39717311,0.39717311,6.48171125,0.02932398,0.21151781,0.13797431,0.31050545

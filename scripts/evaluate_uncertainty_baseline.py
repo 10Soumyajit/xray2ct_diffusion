@@ -68,17 +68,28 @@ def gaussian_nll_metric(mean, logvar, target, clamp_min: float, clamp_max: float
     return float(nll.mean().item())
 
 
+def uncertainty_guided_refine(mean, sigma, strength: float, sigma_scale: float):
+    import torch
+
+    if strength <= 0.0:
+        return mean
+    smooth = torch.nn.functional.avg_pool3d(mean, kernel_size=3, stride=1, padding=1)
+    gate = torch.sigmoid((sigma - sigma_scale) / max(1e-6, sigma_scale))
+    refined = (1.0 - strength * gate) * mean + (strength * gate) * smooth
+    return refined.clamp(0.0, 1.0)
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Evaluate uncertainty-aware baseline checkpoint")
     parser.add_argument("--manifest", default="data/index/manifest.csv")
     parser.add_argument("--checkpoint", default="artifacts/uncertainty_unet_best.pt")
-    parser.add_argument("--split", default="test", choices=["train", "val", "test"])
+    parser.add_argument("--split", default="test", choices=["train", "val", "test", "ext"])
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--patch-size", type=int, default=64)
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--cpu", action="store_true")
-    parser.add_argument("--model-variant", default=None, choices=["v1", "v2"])
+    parser.add_argument("--model-variant", default=None, choices=["v1", "v2", "v3"])
     parser.add_argument("--base-channels", type=int, default=16)
     parser.add_argument("--logvar-min", type=float, default=-6.0)
     parser.add_argument("--logvar-max", type=float, default=2.0)
@@ -90,6 +101,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--liver-low", type=float, default=None)
     parser.add_argument("--liver-high", type=float, default=None)
     parser.add_argument("--bone-low", type=float, default=None)
+    parser.add_argument("--refine-uncertainty", action="store_true", help="Enable uncertainty-guided post-refinement")
+    parser.add_argument("--refine-strength", type=float, default=0.45, help="Blend strength for uncertainty-guided refinement")
+    parser.add_argument("--refine-sigma-scale", type=float, default=0.12, help="Sigma gate scale for refinement")
     return parser.parse_args()
 
 
@@ -147,9 +161,19 @@ def main() -> None:
         for batch in loader:
             ct = torch.from_numpy(batch["ct"]).to(device)
             drr = torch.from_numpy(batch["drr"]).to(device)
-            mean, logvar = model(drr, (ct.shape[2], ct.shape[3], ct.shape[4]))
+            geometry = torch.from_numpy(batch["geometry"]).to(device)
+            mean, logvar = model(drr, (ct.shape[2], ct.shape[3], ct.shape[4]), geometry=geometry)
             bounded_logvar = logvar.clamp(min=args.logvar_min, max=args.logvar_max)
             sigma = torch.exp(0.5 * bounded_logvar)
+
+            if args.refine_uncertainty:
+                mean = uncertainty_guided_refine(
+                    mean,
+                    sigma,
+                    strength=float(args.refine_strength),
+                    sigma_scale=float(args.refine_sigma_scale),
+                )
+
             abs_err = (mean - ct).abs()
 
             for i, case_id in enumerate(batch["case_id"]):
